@@ -49,11 +49,19 @@ def main(argv: list[str] | None = None) -> int:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    rows = [
-        {"site": name, "url": url}
-        for name in SITES
-        for url in dict.fromkeys(store.load(args.directory / f"{name}_urls.json"))
-    ]
+    paths = {name: args.directory / f"{name}_urls.json" for name in SITES}
+    missing = [name for name, path in paths.items() if not path.is_file()]
+    if len(missing) == len(paths):
+        parser.error(f"No URL arrays found in {args.directory}")
+    if missing:
+        logging.getLogger(__name__).warning(
+            "Missing URL arrays: %s", ", ".join(missing)
+        )
+    rows = []
+    for name, path in paths.items():
+        if name not in missing:
+            urls, _ = store.load_indexed(path)
+            rows.extend({"site": name, "url": url} for url in dict.fromkeys(urls))
     schema = pa.schema(
         [
             pa.field("site", pa.string(), nullable=False),

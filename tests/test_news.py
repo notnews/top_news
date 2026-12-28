@@ -59,3 +59,79 @@ def test_invalid_historical_values_do_not_block_updates(tmp_path):
     store.write(path, ["", "/historical-relative"])
     assert store.update(path, ["https://example.com/new"]) == (1, 3)
     assert store.load(path)[:2] == ["", "/historical-relative"]
+
+
+@pytest.mark.parametrize(
+    ("route", "field"),
+    [
+        ("npr.org/templates/story/story.php", "storyId"),
+        ("www.npr.org/templates/story/story.php", "storyId"),
+        ("abcnews.go.com/US/slug/story", "id"),
+        ("abcnews.com/US/slug/story", "id"),
+    ],
+)
+def test_story_identifiers_survive_ingest_and_replay(
+    tmp_path: Path, route: str, field: str
+) -> None:
+    path = tmp_path / "urls.json"
+    first, second = (
+        f"https://{route}?{field}={value}" for value in (1197954685, 1196978785)
+    )
+    historical = f"{first}&tracking=old"
+    store.write(path, [historical])
+    payload = (
+        "<rss version='2.0'><channel>"
+        f"<item><link>{first}#top</link></item>"
+        f"<item><link>https://{route}?source=rss&amp;{field}=1196978785</link></item>"
+        f"<item><link>{second}</link></item>"
+        "</channel></rss>"
+    ).encode()
+    urls = fetch.parse_feed(payload, "rss")
+    assert urls == [first, second]
+    assert store.update(path, urls) == (1, 2)
+    assert store.load(path) == [historical, second]
+    assert store.update(path, urls) == (0, 2)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "npr.org/politics/item",
+        "abcnews.com/US/item",
+        "example.com/templates/story/story.php",
+        "example.net/US/slug/story",
+    ],
+)
+def test_no_cross_site_query_exception(path: str) -> None:
+    url = f"https://{path}"
+    assert fetch.normalize_url(f"{url}?storyId=11&id=22") == url
+
+
+def test_empty_export_preserves_destination(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "urls.parquet"
+    target.write_bytes(b"prior export")
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["to-parquet", "--directory", str(tmp_path), "--out", str(target)])
+    assert exc.value.code == 2
+    assert "No URL arrays" in capsys.readouterr().err
+    assert target.read_bytes() == b"prior export"
+
+
+def test_subset_export_warns_and_keeps_history(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import pyarrow.parquet as pq
+
+    path = tmp_path / "cnn_urls.json"
+    history = ["", "/relative", "https://example.com/story"]
+    store.write(path, history)
+    target = tmp_path / "out.parquet"
+    assert (
+        cli.main(["to-parquet", "--directory", str(tmp_path), "--out", str(target)])
+        == 0
+    )
+    assert pq.read_table(target).to_pydict() == {"site": ["cnn"] * 3, "url": history}
+    assert "Missing URL arrays" in caplog.text
+    assert "2 historical values" in caplog.text
