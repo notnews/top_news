@@ -1,7 +1,7 @@
 """Retrieve and parse RSS feeds and news sitemaps."""
 
 import logging
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
 import feedparser
@@ -13,11 +13,29 @@ log = logging.getLogger(__name__)
 
 
 def normalize_url(url: str) -> str:
-    """Keep scheme, host and path; discard query and fragment."""
+    """Keep article identifiers on story routes and discard tracking parameters."""
     parts = urlsplit(url.strip())
     if parts.scheme not in {"http", "https"} or not parts.hostname:
         raise ValueError(f"not an HTTP URL: {url!r}")
-    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, "", ""))
+    # The same NPR path can refer to unrelated stories. Keep only the
+    # identifier, scoped to the host and route where it identifies a story.
+    host = parts.hostname.removeprefix("www.")
+    path = parts.path.rstrip("/")
+    field = None
+    if host == "npr.org" and path == "/templates/story/story.php":
+        field = "storyId"
+    elif host in {"abcnews.com", "abcnews.go.com"} and path.endswith("/story"):
+        field = "id"
+    query = ""
+    if field and parts.query:
+        query = urlencode(
+            [
+                (key, value)
+                for key, value in parse_qsl(parts.query)
+                if key == field and value.isascii() and value.isdecimal()
+            ]
+        )
+    return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path, query, ""))
 
 
 def parse_feed(payload: bytes, kind: str) -> list[str]:

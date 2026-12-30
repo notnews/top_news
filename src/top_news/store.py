@@ -23,8 +23,8 @@ def write(path: Path, urls: list[str]) -> None:
     part.replace(path)
 
 
-def update(path: Path, incoming: list[str]) -> tuple[int, int]:
-    """Append new normalized URLs, retaining existing values and order."""
+def load_indexed(path: Path) -> tuple[list[str], set[str]]:
+    """Pair unchanged source rows with the keys used to recognize new links."""
     urls = load(path)
     seen = set()
     invalid = 0
@@ -39,6 +39,12 @@ def update(path: Path, incoming: list[str]) -> tuple[int, int]:
             path,
             invalid,
         )
+    return urls, seen
+
+
+def update(path: Path, incoming: list[str]) -> tuple[int, int]:
+    """Append new normalized URLs, retaining existing values and order."""
+    urls, seen = load_indexed(path)
     added = 0
     for url in incoming:
         normalized = normalize_url(url)

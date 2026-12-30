@@ -8,23 +8,23 @@ An hourly collector of news URLs from fifteen sources. URL arrays stay in Git, w
 
 ## Data
 
-| File | URLs on 2026-09-10 |
+| File | Entries at [2026-09-10 10:46 UTC](https://github.com/notnews/top_news/tree/14cddafbb7e96ae86b51a893c0e1267a157f5984) |
 |---|---:|
 | `aljazeera_urls.json` | 25 |
-| `abc_urls.json` | 239,290 |
+| `abc_urls.json` | 239,300 |
 | `bbc_urls.json` | 22 |
-| `cbs_urls.json` | 158,285 |
-| `cnn_urls.json` | 39,185 |
+| `cbs_urls.json` | 158,287 |
+| `cnn_urls.json` | 39,451 |
 | `dw_urls.json` | 137 |
 | `guardian_urls.json` | 132 |
-| `lat_urls.json` | 75,121 |
-| `nbc_urls.json` | 98,135 |
-| `npr_urls.json` | 67,363 |
-| `nyt_urls.json` | 130,507 |
-| `politico_urls.json` | 13,544 |
-| `propub_urls.json` | 2,342 |
-| `usat_urls.json` | 51,239 |
-| `wapo_urls.json` | 93,794 |
+| `lat_urls.json` | 75,139 |
+| `nbc_urls.json` | 98,136 |
+| `npr_urls.json` | 67,376 |
+| `nyt_urls.json` | 130,535 |
+| `politico_urls.json` | 13,549 |
+| `propub_urls.json` | 2,346 |
+| `usat_urls.json` | 52,049 |
+| `wapo_urls.json` | 93,804 |
 
 Historical June 2023 and March 2025 full-text database releases: [doi:10.7910/DVN/ZNAKK6](https://doi.org/10.7910/DVN/ZNAKK6). These have different coverage from the current URL arrays.
 
@@ -38,7 +38,7 @@ Counts describe the releases or local files identified above. Dataverse metadata
 | Parquet export | `site`, `url` (strings) | Source code and URL |
 | Historical full-text SQLite | `url`, `source`, `publish_date`, `title`, `authors`, `text`, `extraction_date`, `domain` | Historical article extraction outputs; consult the release for table names |
 
-New URL normalization retains scheme, host, and path, stripping query and fragment. `abcnews.com` and `abcnews.go.com` remain distinct. Existing values are preserved; their normalized forms participate in deduplication. Within each file, incoming URLs append in discovery order.
+New URL normalization retains scheme, host, and path. It also keeps the numeric `storyId` on NPR’s `/templates/story/story.php` and the numeric `id` on ABC News paths ending in `/story`. Without those identifiers, different stories can share the same address. Other query parameters and fragments are dropped. Identifiers previously removed cannot be recovered from the arrays alone. `abcnews.com` and `abcnews.go.com` remain distinct. Existing values are preserved; their normalized forms participate in deduplication. Within each file, incoming URLs append in discovery order.
 
 ## Coverage and known gaps
 
@@ -83,6 +83,8 @@ uv run top-news update --site cnn
 ```sh
 uv run top-news to-parquet --out data/urls.parquet
 ```
+
+The export keeps the original strings and removes exact duplicates within each source. The site column identifies the source feed. A link can point to another publisher. The September snapshot includes two relative CNN paths and one empty NPR entry. The export warns about these values and missing source files. If no source files are found, it stops before replacing the output.
 
 ### Upload
 
