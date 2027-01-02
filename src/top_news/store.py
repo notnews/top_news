@@ -2,9 +2,12 @@
 
 import json
 import logging
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from top_news.fetch import normalize_url
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def load(path: Path) -> list[str]:
